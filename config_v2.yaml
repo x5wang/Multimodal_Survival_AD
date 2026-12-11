@@ -1,0 +1,57 @@
+train_file: 'ADNI_survival_train.csv'
+test_file: 'ADNI_survival_test.csv'
+
+patch_size: 32
+image_res: [128, 128, 128]
+in_chans: 1
+
+# Model capacity
+vision_width: 512
+embed_dim: 256
+depth: 6
+num_heads: 8
+
+batch_size: 32
+dropout: 0.15
+
+temp: 0.07
+mlm_probability: 0.50
+queue_size: 1024
+momentum: 0.995
+
+# ============================================================
+# STAGE 1: Pretrain (alignment + reconstruction)
+# ============================================================
+pretrain_epochs: 15
+
+# Pretrain loss weights (gamma/delta/epsilon are forced to 0 in code)
+pretrain_alpha: 2.0   # reconstruction
+pretrain_beta: 1.0    # alignment
+
+pretrain_optimizer: {opt: adamW, lr: 0.0003, weight_decay: 0.01}
+pretrain_schedular: {sched: cosine, lr: 0.0003, epochs: 10, min_lr: 1e-5, decay_rate: 0.1, warmup_lr: 1e-6, warmup_epochs: 3, cooldown_epochs: 0}
+
+# ============================================================
+# STAGE 2: Finetune (survival prediction)
+# ============================================================
+finetune_epochs: 90
+
+# Finetune loss weights
+finetune_alpha: 0.05     # small recon regularizer to prevent encoder drift
+finetune_beta: 0.3     # keep alignment alive as regularizer
+finetune_gamma: 0.1     # cox loss (custom implementation)
+finetune_delta: 2.0     # concordance loss (differentiable C-index approximation)
+finetune_epsilon: 0.0   # DeepSurv loss (pycox CoxPH Breslow partial likelihood)
+
+# Differential learning rate: encoders get lower LR
+encoder_lr_scale: 0.1
+
+finetune_optimizer: {opt: adamW, lr: 5e-5, weight_decay: 0.08}
+finetune_schedular: {sched: cosine, lr: 5e-5, epochs: 90, min_lr: 1e-6, decay_rate: 0.1, warmup_lr: 1e-6, warmup_epochs: 5, cooldown_epochs: 0}
+
+# Concordance loss sigma annealing
+sigma_start: 1.0
+sigma_end: 0.15
+
+# Early stopping: stop if test cox doesn't improve for N epochs
+early_stop_patience: 25
